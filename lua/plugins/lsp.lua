@@ -80,15 +80,13 @@ return {
         require('mason').setup({})
         require('mason-lspconfig').setup({
             ensure_installed = {
-                "pyright",      -- LSP cho Python
-                "clangd",       -- LSP cho C/C++ (tốt nhất hiện nay)
+                "pyright",
+                "clangd",
             },
             handlers = {
-                -- Default handler cho tất cả các server (bao gồm pyright và clangd)
                 function(server_name)
                     require('lspconfig')[server_name].setup({})
                 end,
-                -- Đã xóa phần custom handler của lua_ls
             },
         })
 
