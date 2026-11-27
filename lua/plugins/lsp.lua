@@ -1,0 +1,173 @@
+return {
+    'neovim/nvim-lspconfig',
+    dependencies = {
+        'williamboman/mason.nvim',
+        'williamboman/mason-lspconfig.nvim',
+        -- Autocompletion
+        'hrsh7th/nvim-cmp',
+        'hrsh7th/cmp-buffer',
+        'hrsh7th/cmp-path',
+        'saadparwaiz1/cmp_luasnip',
+        'hrsh7th/cmp-nvim-lsp',
+        'hrsh7th/cmp-nvim-lua',
+        -- Snippets
+        'L3MON4D3/LuaSnip',
+        'rafamadriz/friendly-snippets',
+    },
+    config = function()
+
+        -- Reserve a space in the gutter
+        vim.opt.signcolumn = 'yes'
+
+        -- Add borders to floating windows
+        vim.lsp.handlers['textDocument/hover'] = vim.lsp.with(
+            vim.lsp.handlers.hover,
+            {border = 'rounded'}
+        )
+        vim.lsp.handlers['textDocument/signatureHelp'] = vim.lsp.with(
+            vim.lsp.handlers.signature_help,
+            {border = 'rounded'}
+        )
+
+        -- Configure error/warnings interface
+        vim.diagnostic.config({
+            virtual_text = true,
+            severity_sort = true,
+            float = {
+                style = 'minimal',
+                border = 'rounded',
+                header = '',
+                prefix = '',
+            },
+            signs = {
+                text = {
+                    [vim.diagnostic.severity.ERROR] = '✘',
+                    [vim.diagnostic.severity.WARN] = '▲',
+                    [vim.diagnostic.severity.HINT] = '⚑',
+                    [vim.diagnostic.severity.INFO] = '»',
+                },
+            },
+        })
+
+        -- Add cmp_nvim_lsp capabilities settings to lspconfig
+        local lspconfig_defaults = require('lspconfig').util.default_config
+        lspconfig_defaults.capabilities = vim.tbl_deep_extend(
+            'force',
+            lspconfig_defaults.capabilities,
+            require('cmp_nvim_lsp').default_capabilities()
+        )
+
+        -- Keymaps for LSP
+        vim.api.nvim_create_autocmd('LspAttach', {
+            callback = function(event)
+                local opts = {buffer = event.buf}
+
+                vim.keymap.set('n', 'K', '<cmd>lua vim.lsp.buf.hover()<cr>', opts)
+                vim.keymap.set('n', 'gd', '<cmd>lua vim.lsp.buf.definition()<cr>', opts)
+                vim.keymap.set('n', 'gD', '<cmd>lua vim.lsp.buf.declaration()<cr>', opts)
+                vim.keymap.set('n', 'gi', '<cmd>lua vim.lsp.buf.implementation()<cr>', opts)
+                vim.keymap.set('n', 'go', '<cmd>lua vim.lsp.buf.type_definition()<cr>', opts)
+                vim.keymap.set('n', 'gr', '<cmd>lua vim.lsp.buf.references()<cr>', opts)
+                vim.keymap.set('n', 'gs', '<cmd>lua vim.lsp.buf.signature_help()<cr>', opts)
+                vim.keymap.set('n', 'gl', '<cmd>lua vim.diagnostic.open_float()<cr>', opts)
+                vim.keymap.set('n', '<F2>', '<cmd>lua vim.lsp.buf.rename()<cr>', opts)
+                vim.keymap.set({'n', 'x'}, '<F3>', '<cmd>lua vim.lsp.buf.format({async = true})<cr>', opts)
+                vim.keymap.set('n', '<F4>', '<cmd>lua vim.lsp.buf.code_action()<cr>', opts)
+            end,
+        })
+
+        -- Mason & LSPConfig Setup
+        require('mason').setup({})
+        require('mason-lspconfig').setup({
+            ensure_installed = {
+                "pyright",      -- LSP cho Python
+                "clangd",       -- LSP cho C/C++ (tốt nhất hiện nay)
+            },
+            handlers = {
+                -- Default handler cho tất cả các server (bao gồm pyright và clangd)
+                function(server_name)
+                    require('lspconfig')[server_name].setup({})
+                end,
+                -- Đã xóa phần custom handler của lua_ls
+            },
+        })
+
+        -- nvim-cmp setup
+        local cmp = require('cmp')
+        require('luasnip.loaders.from_vscode').lazy_load()
+
+        vim.opt.completeopt = {'menu', 'menuone', 'noselect'}
+
+        cmp.setup({
+            preselect = 'item',
+            completion = {
+                completeopt = 'menu,menuone,noinsert'
+            },
+            window = {
+                documentation = cmp.config.window.bordered(),
+            },
+            sources = {
+                {name = 'path'},
+                {name = 'nvim_lsp'},
+                {name = 'buffer', keyword_length = 3},
+                {name = 'luasnip', keyword_length = 2},
+            },
+            snippet = {
+                expand = function(args)
+                    require('luasnip').lsp_expand(args.body)
+                end,
+            },
+            formatting = {
+                fields = {'abbr', 'menu', 'kind'},
+                format = function(entry, item)
+                    local n = entry.source.name
+                    if n == 'nvim_lsp' then
+                        item.menu = '[LSP]'
+                    else
+                        item.menu = string.format('[%s]', n)
+                    end
+                    return item
+                end,
+            },
+            mapping = cmp.mapping.preset.insert({
+                ['<CR>'] = cmp.mapping.confirm({select = false}),
+                ['<C-f>'] = cmp.mapping.scroll_docs(5),
+                ['<C-u>'] = cmp.mapping.scroll_docs(-5),
+                ['<C-e>'] = cmp.mapping(function(fallback)
+                    if cmp.visible() then
+                        cmp.abort()
+                    else
+                        cmp.complete()
+                    end
+                end),
+                ['<Tab>'] = cmp.mapping(function(fallback)
+                    local col = vim.fn.col('.') - 1
+                    if cmp.visible() then
+                        cmp.select_next_item({behavior = 'select'})
+                    elseif col == 0 or vim.fn.getline('.'):sub(col, col):match('%s') then
+                        fallback()
+                    else
+                        cmp.complete()
+                    end
+                end, {'i', 's'}),
+                ['<S-Tab>'] = cmp.mapping.select_prev_item({behavior = 'select'}),
+                ['<C-d>'] = cmp.mapping(function(fallback)
+                    local luasnip = require('luasnip')
+                    if luasnip.jumpable(1) then
+                        luasnip.jump(1)
+                    else
+                        fallback()
+                    end
+                end, {'i', 's'}),
+                ['<C-b>'] = cmp.mapping(function(fallback)
+                    local luasnip = require('luasnip')
+                    if luasnip.jumpable(-1) then
+                        luasnip.jump(-1)
+                    else
+                        fallback()
+                    end
+                end, {'i', 's'}),
+            }),
+        })
+    end
+}
